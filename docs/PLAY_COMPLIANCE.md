@@ -48,10 +48,12 @@
 
 ### API
 
-- `chat-muzea`: `POST /api/reports` (Bearer), тело
+- `chat.muzea.su`: `POST /api/reports` (Bearer), тело
   `{contentType: MESSAGE|USER|CHAT, contentUuid, reason, comment?}`.
-- `api-muzea`: `POST /api/reports` (Bearer), тело
+- `api.muzea.su`: `POST /api/reports` (Bearer), тело
   `{contentType: NEWS|VIDEO, contentId, reason, comment?}`.
+  Старые домены `chat-muzea.su`/`api-muzea.su` продолжают работать для
+  предыдущих версий клиента.
 - Обе ручки идемпотентны: повторная жалоба того же пользователя на тот же
   объект возвращает уже созданную запись.
 
