@@ -12,9 +12,11 @@ data class ChangelogGroup(
  * (например, «Full Changelog: …») игнорируются. Пустые группы не возвращаются.
  */
 internal fun parseChangelog(body: String?): List<ChangelogGroup> {
-    if (body.isNullOrBlank()) return emptyList()
-
-    val groups = mutableListOf<ChangelogGroup>()
+    // Всегда ArrayList: R8 специализирует поле AppUpdate.changelog под
+    // ArrayList, и emptyList()/singletonList приводили к ClassCastException
+    // на старте при пустом списке изменений.
+    val groups = ArrayList<ChangelogGroup>()
+    if (body.isNullOrBlank()) return groups
     var title: String? = null
     val items = mutableListOf<String>()
 
@@ -56,5 +58,7 @@ internal fun mergeChangelog(bodies: List<String?>): List<ChangelogGroup> {
             merged.getOrPut(group.title) { mutableListOf() }.addAll(group.items)
         }
     }
-    return merged.map { ChangelogGroup(it.key, it.value) }
+    val result = ArrayList<ChangelogGroup>(merged.size)
+    merged.forEach { (title, items) -> result += ChangelogGroup(title, items) }
+    return result
 }

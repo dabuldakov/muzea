@@ -47,6 +47,12 @@
 -keep class com.example.muzea.data.api.GitHubRelease { *; }
 -keep class com.example.muzea.data.api.GitHubAsset { *; }
 
+# AppUpdate и ChangelogGroup: R8 специализировал List под ArrayList и
+# вставлял checkcast. Пустой changelog приходил как EmptyList и ронял
+# приложение на старте (ClassCastException в AppUpdateRepository).
+-keep,allowobfuscation class com.example.muzea.data.repository.AppUpdate { *; }
+-keep,allowobfuscation class com.example.muzea.data.repository.ChangelogGroup { *; }
+
 # Gson TypeToken и его наследники.
 -keep class com.google.gson.reflect.TypeToken { *; }
 -keep class * extends com.google.gson.reflect.TypeToken

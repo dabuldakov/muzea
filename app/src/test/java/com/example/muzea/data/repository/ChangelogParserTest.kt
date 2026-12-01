@@ -65,6 +65,14 @@ class ChangelogParserTest {
     }
 
     @Test
+    fun `empty changelog stays array list for r8 field specialization`() {
+        assertTrue(parseChangelog(null) is ArrayList<*>)
+        assertTrue(parseChangelog("") is ArrayList<*>)
+        assertTrue(mergeChangelog(emptyList()) is ArrayList<*>)
+        assertTrue(AppUpdate("1.0", "url").changelog is ArrayList<*>)
+    }
+
+    @Test
     fun `merge combines same groups in release order`() {
         val old = "## ✨ Новое\n- первое\n## 🐛 Исправления\n- баг старый"
         val new = "## ✨ Новое\n- второе\n## 🐛 Исправления\n- баг новый"

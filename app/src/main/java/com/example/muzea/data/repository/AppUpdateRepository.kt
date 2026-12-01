@@ -15,7 +15,7 @@ import javax.inject.Singleton
 data class AppUpdate(
     val versionName: String,
     val downloadUrl: String,
-    val changelog: List<ChangelogGroup> = emptyList()
+    val changelog: List<ChangelogGroup> = ArrayList()
 )
 
 /** Результат ручной проверки обновления (тап по версии в профиле). */
