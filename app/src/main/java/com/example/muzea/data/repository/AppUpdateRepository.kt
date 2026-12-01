@@ -72,15 +72,17 @@ class AppUpdateRepository @Inject constructor(
             ?.takeIf { it.version.isNotBlank() }
 
         if (siteVersion != null) {
-            if (!isNewerVersion(siteVersion.version, currentVersionName)) {
+            val siteVersionName = siteVersion.version.trim()
+            if (!isNewerVersion(siteVersionName, currentVersionName)) {
                 _availableUpdate.value = null
                 return UpdateCheckResult.UpToDate
             }
             val update = AppUpdate(
-                versionName = siteVersion.version,
+                versionName = siteVersionName,
                 downloadUrl = siteVersion.downloadUrl
+                    ?.trim()
                     ?.takeIf { it.isNotBlank() }
-                    ?: "https://muzea.su/downloads/muzea-${siteVersion.version}.apk",
+                    ?: "https://muzea.su/downloads/muzea-$siteVersionName.apk",
                 changelog = parseChangelog(siteVersion.changelog)
             )
             _availableUpdate.value = update

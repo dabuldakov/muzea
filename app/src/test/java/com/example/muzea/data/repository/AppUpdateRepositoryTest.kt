@@ -60,6 +60,62 @@ class AppUpdateRepositoryTest {
     }
 
     @Test
+    fun `site manifest with empty changelog is safe`() = runTest {
+        coEvery { siteVersionApi.getVersion() } returns httpOk(
+            SiteVersionResponse(
+                version = "1.7.2",
+                downloadUrl = null,
+                changelog = null
+            )
+        )
+
+        val update = (repository().checkForUpdate() as UpdateCheckResult.Available).update
+
+        assertEquals("https://muzea.su/downloads/muzea-1.7.2.apk", update.downloadUrl)
+        assertTrue(update.changelog.isEmpty())
+        assertTrue(update.changelog is ArrayList<*>)
+    }
+
+    @Test
+    fun `site manifest with blank download url builds the canonical url`() = runTest {
+        coEvery { siteVersionApi.getVersion() } returns httpOk(
+            SiteVersionResponse(version = "1.7.2", downloadUrl = "  ", changelog = "")
+        )
+
+        val update = (repository().checkForUpdate() as UpdateCheckResult.Available).update
+
+        assertEquals("https://muzea.su/downloads/muzea-1.7.2.apk", update.downloadUrl)
+        assertTrue(update.changelog.isEmpty())
+    }
+
+    @Test
+    fun `site version is trimmed before comparison and url building`() = runTest {
+        coEvery { siteVersionApi.getVersion() } returns httpOk(
+            SiteVersionResponse(version = " 1.7.2 ", downloadUrl = " ", changelog = "")
+        )
+
+        val update = (repository().checkForUpdate() as UpdateCheckResult.Available).update
+
+        assertEquals("1.7.2", update.versionName)
+        assertEquals("https://muzea.su/downloads/muzea-1.7.2.apk", update.downloadUrl)
+    }
+
+    @Test
+    fun `missing package version falls back to zero`() = runTest {
+        val repository = repository()
+        every {
+            packageManager.getPackageInfo("com.cyber.muzea", 0)
+        } throws PackageManager.NameNotFoundException()
+        coEvery { siteVersionApi.getVersion() } returns httpOk(
+            SiteVersionResponse(version = "1.0.0")
+        )
+
+        val update = (repository.checkForUpdate() as UpdateCheckResult.Available).update
+
+        assertEquals("1.0.0", update.versionName)
+    }
+
+    @Test
     fun `site says up to date without touching github`() = runTest {
         coEvery { siteVersionApi.getVersion() } returns httpOk(
             SiteVersionResponse(version = "1.7.0")
@@ -117,6 +173,35 @@ class AppUpdateRepositoryTest {
         assertEquals("https://muzea.su/downloads/muzea-1.7.2.apk", update.downloadUrl)
         assertEquals(listOf("one", "two"), update.changelog.first { it.title == "Added" }.items)
         assertEquals(listOf("bug"), update.changelog.first { it.title == "Fixed" }.items)
+    }
+
+    @Test
+    fun `github fallback with empty changelog is safe`() = runTest {
+        coEvery { gitHubApi.getReleases() } returns httpOk(
+            listOf(release("v1.7.1", body = null))
+        )
+
+        val update = (repository().checkForUpdate() as UpdateCheckResult.Available).update
+
+        assertTrue(update.changelog.isEmpty())
+        assertTrue(update.changelog is ArrayList<*>)
+    }
+
+    @Test
+    fun `non numeric release tag is ignored`() = runTest {
+        coEvery { gitHubApi.getReleases() } returns httpOk(
+            listOf(release("nightly", body = "## Added\n- nightly"))
+        )
+
+        assertEquals(UpdateCheckResult.UpToDate, repository().checkForUpdate())
+    }
+
+    @Test
+    fun `all sources failing reports Failed`() = runTest {
+        coEvery { gitHubApi.getReleases() } returns httpError(504)
+        coEvery { gitHubApi.getLatestRelease() } returns httpError(500)
+
+        assertEquals(UpdateCheckResult.Failed, repository().checkForUpdate())
     }
 
     @Test

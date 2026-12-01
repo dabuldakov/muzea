@@ -73,6 +73,22 @@ class ChangelogParserTest {
     }
 
     @Test
+    fun `supports windows line endings and headings without a space`() {
+        val groups = parseChangelog("##Fixed\r\n- one\r\n## Added\r\n- two\r\n")
+
+        assertEquals(listOf("Fixed", "Added"), groups.map { it.title })
+        assertEquals(listOf("one"), groups[0].items)
+        assertEquals(listOf("two"), groups[1].items)
+    }
+
+    @Test
+    fun `ignores bullets without a space`() {
+        val groups = parseChangelog("## Group\n-item\n- real")
+
+        assertEquals(listOf("real"), groups.single().items)
+    }
+
+    @Test
     fun `merge combines same groups in release order`() {
         val old = "## ✨ Новое\n- первое\n## 🐛 Исправления\n- баг старый"
         val new = "## ✨ Новое\n- второе\n## 🐛 Исправления\n- баг новый"
