@@ -16,8 +16,9 @@ interface SiteVersionApi {
 }
 
 data class SiteVersionResponse(
+    // nullable: Gson может положить null, если поле потерялось в ответе
     @SerializedName("version")
-    val version: String,
+    val version: String? = null,
     @SerializedName("downloadUrl")
     val downloadUrl: String? = null,
     @SerializedName("changelog")

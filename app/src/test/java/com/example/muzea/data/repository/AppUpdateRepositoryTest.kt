@@ -19,6 +19,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import retrofit2.Response
 
 class AppUpdateRepositoryTest {
 
@@ -132,6 +133,30 @@ class AppUpdateRepositoryTest {
     @Test
     fun `blank site version falls back to github`() = runTest {
         coEvery { siteVersionApi.getVersion() } returns httpOk(SiteVersionResponse(version = " "))
+        coEvery { gitHubApi.getReleases() } returns httpOk(listOf(release("v1.7.1")))
+
+        val result = repository().checkForUpdate()
+
+        assertEquals("1.7.1", (result as UpdateCheckResult.Available).update.versionName)
+    }
+
+    @Test
+    fun `missing site version falls back to github`() = runTest {
+        coEvery { siteVersionApi.getVersion() } returns httpOk(
+            SiteVersionResponse(version = null)
+        )
+        coEvery { gitHubApi.getReleases() } returns httpOk(listOf(release("v1.7.1")))
+
+        val result = repository().checkForUpdate()
+
+        assertEquals("1.7.1", (result as UpdateCheckResult.Available).update.versionName)
+    }
+
+    @Test
+    fun `empty site response body falls back to github`() = runTest {
+        @Suppress("UNCHECKED_CAST")
+        val emptyBody = Response.success<SiteVersionResponse?>(null) as Response<SiteVersionResponse>
+        coEvery { siteVersionApi.getVersion() } returns emptyBody
         coEvery { gitHubApi.getReleases() } returns httpOk(listOf(release("v1.7.1")))
 
         val result = repository().checkForUpdate()

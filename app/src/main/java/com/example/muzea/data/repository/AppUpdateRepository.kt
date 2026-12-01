@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.muzea.data.api.GitHubApi
 import com.example.muzea.data.api.GitHubRelease
 import com.example.muzea.data.api.SiteVersionApi
+import com.example.muzea.data.api.SiteVersionResponse
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,14 +66,17 @@ class AppUpdateRepository @Inject constructor(
         // Основной канал — манифест сайта: именно с muzea.su пользователь
         // скачивает APK. GitHub остаётся запасным путём на случай, если
         // статический манифест временно недоступен.
-        val siteVersion = runCatching { siteVersionApi.getVersion() }
-            .getOrNull()
-            ?.takeIf { it.isSuccessful }
-            ?.body()
-            ?.takeIf { it.version.isNotBlank() }
+        // runCatching охватывает и body(): R8/Retrofit на некоторых
+        // устройствах вставляют non-null check при пустом теле ответа.
+        val siteVersion: SiteVersionResponse? = runCatching {
+            siteVersionApi.getVersion()
+                .takeIf { it.isSuccessful }
+                ?.body()
+                ?.takeIf { !it.version.isNullOrBlank() }
+        }.getOrNull()
 
         if (siteVersion != null) {
-            val siteVersionName = siteVersion.version.trim()
+            val siteVersionName = siteVersion.version.orEmpty().trim()
             if (!isNewerVersion(siteVersionName, currentVersionName)) {
                 _availableUpdate.value = null
                 return UpdateCheckResult.UpToDate
@@ -92,16 +96,17 @@ class AppUpdateRepository @Inject constructor(
         // GitHub иногда отдаёт 504 на список релизов. Тогда пробуем
         // /releases/latest — обновление всё равно найдём, просто без полного
         // списка «что нового» за пропущенные версии.
-        val releases = runCatching { gitHubApi.getReleases() }
-            .getOrNull()
-            ?.takeIf { it.isSuccessful }
-            ?.body()
-            ?: runCatching { gitHubApi.getLatestRelease() }
-                .getOrNull()
-                ?.takeIf { it.isSuccessful }
+        val releases: List<GitHubRelease>? = runCatching {
+            gitHubApi.getReleases()
+                .takeIf { it.isSuccessful }
+                ?.body()
+        }.getOrNull() ?: runCatching {
+            gitHubApi.getLatestRelease()
+                .takeIf { it.isSuccessful }
                 ?.body()
                 ?.let { listOf(it) }
-            ?: return UpdateCheckResult.Failed
+        }.getOrNull()
+        if (releases == null) return UpdateCheckResult.Failed
 
         val skipped = releases
             .filter { !it.draft && !it.prerelease }
