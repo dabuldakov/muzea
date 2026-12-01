@@ -39,8 +39,8 @@ android {
         applicationId = "com.cyber.muzea"
         minSdk = 24
         targetSdk = 36
-        versionCode = 199
-        versionName = "1.7.70"
+        versionCode = 200
+        versionName = "1.7.71"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
