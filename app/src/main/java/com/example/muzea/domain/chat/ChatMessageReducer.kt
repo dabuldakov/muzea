@@ -80,7 +80,10 @@ class ChatMessageReducer {
     ): List<Message> {
         serverToLocal[serverMessage.messageUuid] = localUuid
         localToServer[localUuid] = serverMessage.messageUuid
+        // Гонка: дельта/полная страница могла прийти раньше эха и уже
+        // вставить серверную копию. Убираем её, иначе будет два пузыря.
         return current
+            .filterNot { it.messageUuid == serverMessage.messageUuid && it.messageUuid != localUuid }
             .map { existing ->
                 if (existing.messageUuid == localUuid) {
                     // Цитата ответа тоже может ссылаться на наше сообщение —

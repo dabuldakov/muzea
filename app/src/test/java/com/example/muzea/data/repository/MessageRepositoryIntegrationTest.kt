@@ -14,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
@@ -31,6 +32,11 @@ class MessageRepositoryIntegrationTest {
 
     private val auth = mockk<ChatAuthManager>(relaxed = true)
     private val context = mockk<android.content.Context>(relaxed = true)
+
+    @Before
+    fun clearCache() {
+        ChatMessagesCache.clear()
+    }
 
     private fun repository() = MessageRepositoryImpl(
         IntegrationTestClient.chatApi(server),
@@ -209,6 +215,143 @@ class MessageRepositoryIntegrationTest {
         val request = server.takeRequest()
         assertEquals("/api/messages/7b0b15f8-6b3c-4c2d-a9e2-2e1e32de9b1f/pinned", request.path)
         assertEquals("GET", request.method)
+    }
+
+    private fun deltaMessageJson(uuid: String, text: String = "hi") = """
+        {"messageUuid":"$uuid","messageId":1,"chatUuid":"chat-1","senderId":1,
+         "senderUuid":"me","senderName":"Me","senderAvatar":null,"text":"$text",
+         "messageType":"TEXT","replyToMessageUuid":null,"isEdited":false,
+         "isDeleted":false,"isPinned":false,"createdAt":"2026-01-01T00:00:00",
+         "updatedAt":null,"attachments":[],"reactions":[],"power":0}
+    """.trimIndent()
+
+    private fun messagePage(vararg messages: String) = """
+        {"content":[${messages.joinToString(",")}],"empty":${messages.isEmpty()},
+         "first":true,"last":true,"number":0,"numberOfElements":${messages.size},
+         "size":50,"totalElements":${messages.size},"totalPages":1}
+    """.trimIndent()
+
+    private fun enqueueMessageJson(json: String) {
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setHeader("Content-Type", "application/json")
+                .setBody(json)
+        )
+    }
+
+    @Test
+    fun `loadMessages parses the page and fills the cache`() = runTest {
+        coEvery { auth.isAuthenticated() } returns true
+        enqueueMessageJson(messagePage(deltaMessageJson("m1"), deltaMessageJson("m2")))
+
+        val result = repository().loadMessages("chat-1").toList().last()
+
+        assertTrue(result is Resource.Success)
+        assertEquals(listOf("m1", "m2"), result.data!!.map { it.messageUuid })
+        assertEquals(
+            listOf("m1", "m2"),
+            ChatMessagesCache.get("chat-1").map { it.messageUuid }
+        )
+        val request = server.takeRequest()
+        assertEquals("/api/messages/chat-1?page=0&size=50", request.path)
+        assertEquals("GET", request.method)
+    }
+
+    @Test
+    fun `sendMessage posts text and idempotency fields`() = runTest {
+        coEvery { auth.isAuthenticated() } returns true
+        enqueueMessageJson(deltaMessageJson("server-1"))
+
+        val result = repository().sendMessage(
+            chatUuid = "chat-1",
+            text = "hello",
+            attachments = emptyList(),
+            messageType = "TEXT",
+            replyToMessageUuid = "reply-1",
+            clientMessageId = "client-1",
+            power = 42
+        ).toList().last()
+
+        assertTrue(result is Resource.Success)
+        assertEquals("server-1", result.data!!.messageUuid)
+        val request = server.takeRequest()
+        assertEquals("/api/messages/chat-1", request.path)
+        assertEquals("POST", request.method)
+        val body = JsonParser().parse(request.body.readUtf8()).asJsonObject
+        assertEquals("hello", body.get("text").asString)
+        assertEquals("client-1", body.get("clientMessageId").asString)
+        assertEquals("reply-1", body.get("replyToMessageUuid").asString)
+        assertEquals(42, body.get("power").asInt)
+        assertNull(body.get("attachments"))
+    }
+
+    @Test
+    fun `retry uses the same clientMessageId`() = runTest {
+        coEvery { auth.isAuthenticated() } returns true
+        enqueueMessageJson(deltaMessageJson("server-1"))
+        enqueueMessageJson(deltaMessageJson("server-1"))
+        val repository = repository()
+
+        repeat(2) {
+            repository.sendMessage(
+                chatUuid = "chat-1",
+                text = "hello",
+                attachments = emptyList(),
+                messageType = "TEXT",
+                replyToMessageUuid = null,
+                clientMessageId = "client-1"
+            ).toList().last()
+        }
+
+        val first = JsonParser().parse(server.takeRequest().body.readUtf8()).asJsonObject
+        val second = JsonParser().parse(server.takeRequest().body.readUtf8()).asJsonObject
+        assertEquals("client-1", first.get("clientMessageId").asString)
+        assertEquals("client-1", second.get("clientMessageId").asString)
+    }
+
+    @Test
+    fun `loadMessagesAfter requests the delta path and appends to cache`() = runTest {
+        coEvery { auth.isAuthenticated() } returns true
+        enqueueMessageJson("[${deltaMessageJson("m2")}]")
+
+        val result = repository().loadMessagesAfter("chat-1", "2026-01-01T00:00:00")
+            .toList()
+            .last()
+
+        assertTrue(result is Resource.Success)
+        assertEquals(listOf("m2"), result.data!!.map { it.messageUuid })
+        assertEquals(listOf("m2"), ChatMessagesCache.get("chat-1").map { it.messageUuid })
+        val request = server.takeRequest()
+        assertEquals("/api/messages/chat-1/after/2026-01-01T00:00:00", request.path)
+    }
+
+    @Test
+    fun `loadMessagesBefore prepends older history`() = runTest {
+        coEvery { auth.isAuthenticated() } returns true
+        enqueueMessageJson("[${deltaMessageJson("m1")}]")
+
+        val result = repository()
+            .loadMessagesBefore("chat-1", "m2", 50)
+            .toList()
+            .last()
+
+        assertTrue(result is Resource.Success)
+        assertEquals(listOf("m1"), result.data!!.map { it.messageUuid })
+        assertEquals(listOf("m1"), ChatMessagesCache.get("chat-1").map { it.messageUuid })
+        val request = server.takeRequest()
+        assertEquals("/api/messages/chat-1/before/m2?limit=50", request.path)
+    }
+
+    @Test
+    fun `loadUpdatedMessages parses edits`() = runTest {
+        coEvery { auth.isAuthenticated() } returns true
+        enqueueMessageJson("[${deltaMessageJson("m1", text = "edited")}]")
+
+        val updated = repository().loadUpdatedMessages("chat-1", "2026-01-01T00:00:00")
+
+        assertEquals("edited", updated?.single()?.text)
+        val request = server.takeRequest()
+        assertEquals("/api/messages/chat-1/updated/2026-01-01T00:00:00", request.path)
     }
 
     @Test

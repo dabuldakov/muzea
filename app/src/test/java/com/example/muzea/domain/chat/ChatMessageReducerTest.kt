@@ -146,6 +146,19 @@ class ChatMessageReducerTest {
     }
 
     @Test
+    fun `server echo removes a server copy that arrived before it`() {
+        val reducer = ChatMessageReducer()
+        val server = message("server-1", "2026-01-01T00:00:00")
+        // Дельта опроса успела вставить серверную копию раньше, чем пришло эхо.
+        val raced = reducer.merge(listOf(message("local-1", null)), listOf(server))
+
+        val result = reducer.applyServerEcho(raced, "local-1", server)
+
+        assertEquals(1, result.size)
+        assertEquals("local-1", result.single().messageUuid)
+    }
+
+    @Test
     fun `merged server echo is not duplicated`() {
         val reducer = ChatMessageReducer()
         val server = message("server-1", "2026-01-01T00:00:00")

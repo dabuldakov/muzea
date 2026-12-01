@@ -196,16 +196,17 @@ class MainActivityTest {
             ApplicationProvider.getApplicationContext(), MainActivity::class.java
         ).putExtra(MainActivity.EXTRA_OPEN_CHAT_UUID, "chat-1")
             .putExtra(MainActivity.EXTRA_OPEN_CHAT_TITLE, "Баги")
+            .putExtra(MainActivity.EXTRA_OPEN_MESSAGE_UUID, "msg-9")
 
         val activity = Robolectric.buildActivity(MainActivity::class.java, intent).setup().get()
         activity.supportFragmentManager.executePendingTransactions()
         shadowOf(Looper.getMainLooper()).idle()
 
-        assertTrue(
-            activity.supportFragmentManager.fragments.any {
-                it is com.example.muzea.ui.chat.ChatConversationFragment
-            }
-        )
+        val conversation = activity.supportFragmentManager.fragments.firstOrNull {
+            it is com.example.muzea.ui.chat.ChatConversationFragment
+        }
+        assertTrue(conversation != null)
+        assertEquals("msg-9", conversation?.arguments?.getString("chat_highlight_message"))
         assertEquals(
             android.view.View.GONE,
             activity.findViewById<BottomNavigationView>(R.id.bottomNavigation).visibility

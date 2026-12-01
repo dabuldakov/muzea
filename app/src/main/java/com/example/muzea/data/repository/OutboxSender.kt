@@ -132,13 +132,10 @@ class OutboxSender @Inject constructor(
             store.remove(item.clientMessageId)
             // В кэше заменяем локальный пузырь серверным: иначе при повторном
             // входе в чат рядом окажутся «отправляется» и серверная копия.
-            val cached = ChatMessagesCache.get(item.chatUuid)
-            if (cached.any { it.messageUuid == item.localMessageUuid }) {
-                ChatMessagesCache.put(
-                    item.chatUuid,
-                    (cached.filterNot { it.messageUuid == item.localMessageUuid } + message)
-                        .sortedWith(compareBy(nullsLast()) { it.createdAt })
-                )
+            if (ChatMessagesCache.get(item.chatUuid)
+                    .any { it.messageUuid == item.localMessageUuid }
+            ) {
+                ChatMessagesCache.replaceLocal(item.chatUuid, item.localMessageUuid, message)
             }
             _events.emit(OutboxEvent.Sent(item, message))
             true

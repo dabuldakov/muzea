@@ -165,6 +165,28 @@ class OutboxSenderTest {
     }
 
     @Test
+    fun `successful send removes both local and raced server copy from cache`() = runTest {
+        val store = store()
+        val repository = mockk<MessageRepository>()
+        val (monitor, _) = monitor(NetworkQuality.GOOD)
+        val server = serverMessage()
+        coEvery {
+            repository.sendMessage("chat-1", "hello", emptyList(), "TEXT", null, "c1")
+        } returns flowOf(Resource.Success(server))
+        ChatMessagesCache.put(
+            "chat-1",
+            listOf(server.copy(messageUuid = "local-1", createdAt = null), server)
+        )
+        val sender = OutboxSender(store, repository, monitor, backgroundScope)
+
+        sender.enqueue(item())
+        sender.drainNow()
+
+        assertEquals(1, ChatMessagesCache.get("chat-1").size)
+        assertEquals("server-1", ChatMessagesCache.get("chat-1").single().messageUuid)
+    }
+
+    @Test
     fun `successful send replaces the local bubble in the messages cache`() = runTest {
         val store = store()
         val repository = mockk<MessageRepository>()

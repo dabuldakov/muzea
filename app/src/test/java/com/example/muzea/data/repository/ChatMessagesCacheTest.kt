@@ -56,6 +56,31 @@ class ChatMessagesCacheTest {
     }
 
     @Test
+    fun `put deduplicates messages by uuid`() {
+        ChatMessagesCache.put(
+            "chat-1",
+            listOf(message("m1"), message("m1").copy(text = "edited"), message("m2"))
+        )
+
+        val cached = ChatMessagesCache.get("chat-1")
+        assertEquals(listOf("m1", "m2"), cached.map { it.messageUuid })
+        assertEquals("edited", cached.first().text)
+    }
+
+    @Test
+    fun `replaceLocal swaps local bubble and removes a server copy`() {
+        val server = message("server-1").copy(text = "hello")
+        ChatMessagesCache.put(
+            "chat-1",
+            listOf(message("local-1"), server)
+        )
+
+        ChatMessagesCache.replaceLocal("chat-1", "local-1", server)
+
+        assertEquals(listOf("server-1"), ChatMessagesCache.get("chat-1").map { it.messageUuid })
+    }
+
+    @Test
     fun `chats are isolated from each other`() {
         ChatMessagesCache.put("chat-1", listOf(message("a")))
         ChatMessagesCache.put("chat-2", listOf(message("b")))

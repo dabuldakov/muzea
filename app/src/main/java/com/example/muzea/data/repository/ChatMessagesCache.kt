@@ -25,8 +25,12 @@ object ChatMessagesCache {
 
     @Synchronized
     fun put(chatUuid: String, list: List<Message>) {
+        // Один uuid — одна строка. Нужно после гонки эха и дельты: иначе
+        // при повторном входе можно увидеть два одинаковых пузыря.
+        val unique = LinkedHashMap<String, Message>(list.size)
+        list.forEach { unique[it.messageUuid] = it }
         messages.remove(chatUuid)
-        messages[chatUuid] = list
+        messages[chatUuid] = unique.values.toList()
         while (messages.size > MAX_CHATS) {
             val oldest = messages.keys.firstOrNull() ?: break
             messages.remove(oldest)
@@ -56,6 +60,15 @@ object ChatMessagesCache {
         existing.forEach { byUuid[it.messageUuid] = it }
         newer.forEach { byUuid[it.messageUuid] = it }
         put(chatUuid, byUuid.values.sortedWith(compareBy(nullsLast()) { it.createdAt }))
+    }
+
+    /** Заменяет локальный пузырь серверным, не оставляя дублей. */
+    @Synchronized
+    fun replaceLocal(chatUuid: String, localUuid: String, serverMessage: Message) {
+        val next = messages[chatUuid].orEmpty()
+            .filterNot { it.messageUuid == localUuid || it.messageUuid == serverMessage.messageUuid } +
+            serverMessage
+        put(chatUuid, next.sortedWith(compareBy(nullsLast()) { it.createdAt }))
     }
 
     @Synchronized
