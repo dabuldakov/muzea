@@ -13,6 +13,7 @@
 - 28.11.2026: релиз `1.7.67` (`versionCode 196`) загружен в internal автоматически.
 - 28.11.2026: релиз `1.7.68` (`versionCode 197`) загружен в internal автоматически.
 - 28.11.2026: релиз `1.7.69` (`versionCode 198`) загружен в internal автоматически.
+- 01.12.2026: hotfix `1.7.70` (`versionCode 199`) загружен в internal автоматически.
 - Production через API отвечает `400 FAILED_PRECONDITION`: сначала нужно
   заполнить App content (Data safety, content rating, target audience, UGC),
   проверить Store listing и демо-доступ. После этого релиз можно продвинуть из
