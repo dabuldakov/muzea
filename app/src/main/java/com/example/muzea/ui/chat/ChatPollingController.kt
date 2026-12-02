@@ -34,7 +34,10 @@ internal class ChatPollingController(
     var lastUpdatedCheckAt: String? = null
 
     fun start() {
-        job?.cancel()
+        // init и первый onStart приходят почти одновременно. Повторный
+        // cancel/restart отменял уже летящий первый запрос, и чат из push
+        // оставался пустым до повторного входа.
+        if (job?.isActive == true) return
         job = scope.launch {
             var iteration = 0
             while (isActive) {
@@ -78,7 +81,7 @@ internal class ChatPollingController(
 
     fun resume() {
         paused = false
-        job?.cancel()
+        if (job?.isActive == true) return
         // Вернулись на экран — один раз сверяемся полной страницей: дельта
         // и правки за это время могли выпасть из окна сверки.
         pendingFullSync = true
@@ -100,6 +103,7 @@ internal class ChatPollingController(
             networkMonitor.status.collect { status ->
                 if (status.online && !wasOnline && !paused) {
                     job?.cancel()
+                    job = null
                     pendingFullSync = true
                     start()
                     onNetworkRestored()

@@ -1120,6 +1120,20 @@ class ChatConversationViewModelTest {
     }
 
     @Test
+    fun `first resume does not cancel the initial load`() = withViewModel { viewModel ->
+        val scheduler = (this as kotlinx.coroutines.test.TestScope).testScheduler
+        scheduler.runCurrent()
+        coVerify(atLeast = 1) { messageRepository.loadMessages(chatUuid) }
+
+        // onStart приходит почти сразу после init: повторный resume не должен
+        // отменять уже летящий первый запрос (из-за этого чат из push пустой).
+        viewModel.resumePolling()
+        scheduler.runCurrent()
+
+        coVerify(exactly = 1) { messageRepository.loadMessages(chatUuid) }
+    }
+
+    @Test
     fun `resume polling immediately reloads messages`() = withViewModel { viewModel ->
         (this as kotlinx.coroutines.test.TestScope).testScheduler.runCurrent()
         coVerify(atLeast = 1) { messageRepository.loadMessages(chatUuid) }
