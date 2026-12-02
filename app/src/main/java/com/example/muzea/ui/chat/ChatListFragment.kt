@@ -179,6 +179,11 @@ class ChatListFragment : Fragment() {
         viewModel.loadChats()
     }
 
+    /** Переход из push: обновляем список ещё до открытия переписки. */
+    fun refreshChatsNow() {
+        viewModel.refreshChats()
+    }
+
     private fun observeViewModel() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.uiState.collect { renderState(it) }

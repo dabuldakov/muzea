@@ -200,6 +200,7 @@ class MainActivity : AppCompatActivity(), Navigator {
         if (!chatUuid.isNullOrBlank()) {
             binding.bottomNavigation.selectedItemId = R.id.chatFragment
             supportFragmentManager.executePendingTransactions()
+            chatListFragment()?.refreshChatsNow()
             openConversation(
                 chatUuid = chatUuid,
                 title = intent.getStringExtra(EXTRA_OPEN_CHAT_TITLE)
